@@ -1,0 +1,51 @@
+# This file contains the parameters for downloading label studio images and annotations.
+# Example:
+# train:
+#   num_epochs: 8
+#   num_layers: 3
+#   num_neurons: 32
+get_data:
+  extract_folder: tmp
+  ls_url: https://web-awz-01.fit.fraunhofer.de/kinli/kolmans-ls
+  yolo:
+    project_id: 5
+    export_type: YOLO
+  count:
+    project_id: 8
+    export_type: JSON_MIN
+    export_name: project-8-counts.json
+split:
+  train: 0.64
+  val: 0.16
+  test: 0.2
+  image_dir: data/inbox/weigh-close
+train:
+  num_epochs: 25
+  model: yolo11n-seg.pt
+  freeze: 15
+get_instances:
+  count_path: tmp/project-8-counts.json
+  input_folder: data/inbox/weigh-close
+  output_folder: data/instances
+  tara_difference: 5
+  max_images: 10000
+  model_name: model/train/weights/best.pt
+cnn_split:
+  output_folder: training
+  train: 0.64
+  val: 0.16
+  test: 0.2
+  image_size: 32
+cnn_train:
+  image_size: 32
+  num_epochs: 25
+  batch_size: 32
+cnn_weight_split:
+  train: 0.7
+  val: 0.15
+  test: 0.15
+  image_size: 32
+cnn_weight_train:
+  image_size: 32
+  num_epochs: 25
+  batch_size: 16
