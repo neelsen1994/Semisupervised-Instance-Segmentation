@@ -50,7 +50,7 @@ def main():
     # Loop through the labels and draw segmentation
     #if not os.path.exists(image_path):
     #    raise FileNotFoundError(f"Image file does not exist: {image_path}")
-    labels_dir = './tmp/merged_labels/train' #'./tmp/pseudo_labels/train' #'./Dataset/train/labels'
+    labels_dir = './tmp/merged_labels/train'   #'./tmp/merged_labels/train' #'./tmp/pseudo_labels/train' #'./Dataset/train/labels'
     images_dir = './Dataset/train/images'  # change this to wherever your images are stored
     
     for label_file in os.listdir(labels_dir):
