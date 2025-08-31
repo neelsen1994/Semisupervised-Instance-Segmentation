@@ -8,3 +8,4 @@ Dataset
 tmp
 training_runs
 *.pptx
+!requirements.txt
