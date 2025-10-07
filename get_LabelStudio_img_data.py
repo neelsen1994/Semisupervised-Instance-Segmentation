@@ -21,7 +21,8 @@ def get_file(minio_client: Minio, bucket_name: str, object_name: str):
     if object_name.endswith('.jpg'):
 
         # Sanitize object name
-        file_name = object_name.replace(':', '_')
+        #file_name = object_name.replace(':', '_')
+        file_name = object_name
 
         # Get base name without extension
         base_name = os.path.splitext(os.path.basename(file_name))[0]

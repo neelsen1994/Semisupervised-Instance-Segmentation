@@ -4,15 +4,17 @@ from glob import glob
 from PIL import Image
 import numpy as np
 import cv2
+import torch
+import gc
 
 # ===========================
 # CONFIGURATION
 # ===========================
 dataset_yaml_path = './Dataset/data.yaml'  # Update this to your real YAML file
-trained_model_name = 'best.pt'             # Update this to your trained model name
-conf_threshold = 0.5
-epochs = 2
-iteration = 2
+trained_model_name =  'yolo11m-seg.pt'     #'best.pt'  # Update this to your trained model name
+conf_threshold = 0.3
+epochs = 70
+iteration = 14                          # Update this for each iteration
 IOU_THRESHOLD = 0.7
 
 # Paths for both train and val sets
@@ -20,14 +22,14 @@ splits = {
     "train": {
         "images": "./Dataset/train/images",
         "labels": "./Dataset/train/labels",
-        "pseudo_labels": "./tmp/pseudo_labels/train",
-        "merged_labels": "./tmp/merged_labels/train"
+        "pseudo_labels": "./Label_Pseudo/pseudo_labels_{}/train".format(iteration),
+        "merged_labels": "./Label_Pseudo/merged_labels_{}/train".format(iteration)
     },
     "val": {
         "images": "./Dataset/valid/images",
         "labels": "./Dataset/valid/labels",
-        "pseudo_labels": "./tmp/pseudo_labels/val",
-        "merged_labels": "./tmp/merged_labels/val"
+        "pseudo_labels": "./Label_Pseudo/pseudo_labels_{}/val".format(iteration),
+        "merged_labels": "./Label_Pseudo/merged_labels_{}/val".format(iteration)
     }
 }
 
@@ -39,10 +41,31 @@ model = YOLO(trained_model_name)
 model.train(
     data=dataset_yaml_path,
     epochs=epochs,
+    batch=32,
     imgsz=640,
     project='training_runs',
-    name=f'pseudo_iter_{iteration}'
+    name=f'pseudo_iter_{iteration}',
+    # augmentation configs
+    flipud=0.5,               # vertical flip (50% chance)
+    fliplr=0.5,               # horizontal flip (50% chance)
+    mosaic=0.2,               # enable Mosaic augmentation
+    cutmix=0.5,               # enable CutMix augmentation
+    #mixup=0.2,                 # enable MixUp with probability 0.2
+    copy_paste_mode='mixup',  # copy-paste mode
+    copy_paste=0.5,
+    #translate=0.2,
+    degrees=10.0,              # random rotation ±10 degrees
+    #scale=0.5,                 # random scale gain
+    shear=2.0,                 # shear angle
+    perspective=0.001,        # random perspective warp
+    #hsv_h=0.015,               # HSV hue augmentation
+    hsv_s=0.7,                 # HSV saturation
+    hsv_v=0.4,
+    erasing=0.3               # random erase 
 )
+
+gc.collect()
+torch.cuda.empty_cache()
 
 trained_model_path = f'training_runs/pseudo_iter_{iteration}/weights/best.pt'
 model = YOLO(trained_model_path)
@@ -193,12 +216,14 @@ def merge_labels_with_iou_filter(image_dir, gt_label_dir, pseudo_label_dir, merg
 # ===========================
 # PROCESS BOTH TRAIN & VAL
 # ===========================
+
+
 for split_name, paths in splits.items():
     print(f"🔍 Generating pseudo-labels for {split_name} set...")
-    results = model.predict(source=paths["images"], conf=conf_threshold, save=False)
+    results = model.predict(source=paths["images"], conf=conf_threshold, stream=True, save=False)
     save_pseudo_labels(results, paths["pseudo_labels"])
 
     print(f"📦 Merging labels for {split_name} set...")
     merge_labels_with_iou_filter(paths["images"], paths["labels"], paths["pseudo_labels"], paths["merged_labels"])
 
-print("✅ All done. Update your dataset.yaml to point to ./tmp/merged_labels/<train|val> for next iteration.")
+print("✅ All done. Update your dataset.yaml to point to ./Label_Pseudo/merged_labels/<train|val> for next iteration.")

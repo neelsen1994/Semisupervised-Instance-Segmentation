@@ -3,7 +3,7 @@ import os
 import numpy as np
 import matplotlib.pyplot as plt
 
-def draw_segmentation(image_path, label_path):
+def draw_segmentation(image_path, label_path, save_path):
     # Load image
     image = cv2.imread(image_path)
     if image is None:
@@ -43,31 +43,42 @@ def draw_segmentation(image_path, label_path):
     plt.figure(figsize=(10, 10))
     plt.imshow(image)
     plt.axis('off')
-    plt.show()
+    #plt.show()
+    plt.savefig(save_path)  # Save the figure if needed
 
 # Main function to visualize segmentation
 def main():
     # Loop through the labels and draw segmentation
     #if not os.path.exists(image_path):
     #    raise FileNotFoundError(f"Image file does not exist: {image_path}")
-    labels_dir = './tmp/merged_labels/train'   #'./tmp/merged_labels/train' #'./tmp/pseudo_labels/train' #'./Dataset/train/labels'
-    images_dir = './Dataset/train/images'  # change this to wherever your images are stored
-    
+    labels_dir = './Label_Pseudo/merged_labels_14/train' #'./Dataset/valid/labels' #'./Label_Pseudo/merged_labels_1/val' #'./Dataset/valid/labels'   #'./tmp/merged_labels/train' #'./tmp/pseudo_labels/train' #'./Dataset/train/labels'
+    images_dir = './Dataset/train/images'  #./kolmans/e3/inbox/weigh-close'  # change this to wherever your images are stored
+    save_dir =  './annotated_data/iter_14_train_70'  #'./annotated_data/GT_1' # './annotated_data/Iteration_1'  # Directory to save annotated images
+    os.makedirs(save_dir, exist_ok=True)
+
+    counter = 1
     for label_file in os.listdir(labels_dir):
+        if counter == 100:
+            break
         if label_file.endswith('.txt'):
             label_path = os.path.join(labels_dir, label_file)
             base_name = os.path.splitext(label_file)[0]
             image_path = os.path.join(images_dir, base_name + '.jpg')
-    
+
+            # Create a unique filename
+            #save_name = f"seg_file_{counter}.png"
+            save_path = os.path.join(save_dir, base_name + '.png')
+
             if os.path.exists(image_path):
                 print(f"Visualizing {image_path}")
-                draw_segmentation(image_path, label_path)
+                draw_segmentation(image_path, label_path, save_path)
+                counter += 1
             else:
                 print(f"Skipping {label_file}: No corresponding image found at {image_path}")
         
-        #image_path = "./kolmans/e3/inbox/weigh-close/2024-08-16-07_29_46.jpg"
-        #label_path = "./tmp/labels/2024-08-16-07_29_46.txt"
-        #draw_segmentation(image_path, label_path)
+    #image_path = "./kolmans/e3/inbox/weigh-close/2024-08-16-07:29:46.jpg"
+    #label_path = "./tmp/labels/2024-08-16-07:29:46.txt"
+    #draw_segmentation(image_path, label_path)
 
 
 if __name__ == '__main__':
