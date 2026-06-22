@@ -10,3 +10,6 @@ tmp
 training_runs
 *.pptx
 !requirements.txt
+*bg_log_*
+*.avi
+*.mp4
