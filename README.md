@@ -6,7 +6,7 @@ A semi-supervised pipeline for instance segmentation of turkeys in farm environm
 
 Manual annotation of every image in a large dataset is impractical. This pipeline uses a **self-training loop**: a YOLO segmentation model trained on sparse ground-truth annotations predicts masks on the rest of the dataset, and those predictions — filtered by IoU overlap — are added back as pseudo-labels for the next training round. Over successive iterations the model learns to cover more of the scene.
 
-**Domain:** Top-down camera footage of turkey pens (Fraunhofer KINLI project).  
+**Domain:** Top-down camera footage of turkey pens (KINLI project).  
 **Model:** YOLO11n-seg (nano segmentation head).  
 **Class:** `turkey` (single class, id 0).
 
@@ -185,4 +185,4 @@ The figures below show how the model's detections grow with each iteration. Turk
 
 ## Authors
 
-Developed as part of the KINLI project at Fraunhofer ISE / Hochschule Offenburg.
+Developed as part of the KINLI project at Fraunhofer FIT / Hochschule Offenburg.
