@@ -1,93 +1,188 @@
-# SemiSupervised_Segmentation
+# Semi-Supervised Instance Segmentation for Turkey Detection
 
+A semi-supervised pipeline for instance segmentation of turkeys in farm environments. The system starts with a small set of manually annotated images and iteratively expands its coverage by generating and merging pseudo-labels, reducing the need for expensive manual annotation.
 
+## Overview
 
-## Getting started
+Manual annotation of every image in a large dataset is impractical. This pipeline uses a **self-training loop**: a YOLO segmentation model trained on sparse ground-truth annotations predicts masks on the rest of the dataset, and those predictions — filtered by IoU overlap — are added back as pseudo-labels for the next training round. Over successive iterations the model learns to cover more of the scene.
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+**Domain:** Top-down camera footage of turkey pens (Fraunhofer KINLI project).  
+**Model:** YOLO11n-seg (nano segmentation head).  
+**Class:** `turkey` (single class, id 0).
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Pipeline
 
 ```
-cd existing_repo
-git remote add origin https://git.hs-offenburg.de/dsc/kinli/semisupervised_segmentation.git
-git branch -M main
-git push -uf origin main
+Label Studio (annotations)  ──┐
+                               ├──► split_data.py ──► semi_super_seg.py (iterations)
+MinIO (images)             ──┘
 ```
 
-## Integrate with your tools
+### Step-by-step
 
-- [ ] [Set up project integrations](https://git.hs-offenburg.de/dsc/kinli/semisupervised_segmentation/-/settings/integrations)
+| Step | Script | What it does |
+|------|--------|--------------|
+| 1 | `get_LabelStudio_annot_data.py` | Downloads YOLO-format polygon annotations from Label Studio (project 5) |
+| 2 | `get_LabelStudio_img_data.py` | Downloads matching images from MinIO — skips images with no annotation |
+| 3 | `split_data.py` | Shuffles and splits dataset into train / val / test (80 / 10 / 10) |
+| 4 | `semi_super_seg.py` | Runs one semi-supervised iteration: train → predict pseudo-labels → IoU filter → merge |
+| 5 | `visualize_seg.py` | Overlays polygon masks on images for visual inspection |
+| 6 | `check_iou.py` | Verifies IoU filtering between ground-truth and pseudo-labels |
 
-## Collaborate with your team
+### Semi-supervised iteration detail
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Each call to `semi_super_seg.py` performs one iteration:
 
-## Test and Deploy
+1. **Train** YOLO11n-seg on the current label set (ground truth or merged ground truth + pseudo-labels from the previous round).
+2. **Predict** polygon masks on all train and val images with confidence ≥ 0.5.
+3. **Filter** pseudo-labels: any predicted mask with IoU ≥ 0.7 against an existing ground-truth mask is dropped (prevents double-counting confirmed annotations).
+4. **Merge** surviving pseudo-labels with the ground-truth labels to produce the label set for the next iteration.
 
-Use the built-in continuous integration in GitLab.
+Run the script repeatedly, incrementing `iteration` in the configuration block at the top of the file each time.
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+## Configuration
 
-***
+Key parameters in `params.yaml`:
 
-# Editing this README
+```yaml
+get_data:
+  ls_url: <Label Studio URL>
+  yolo:
+    project_id: 5          # annotation project
+train:
+  num_epochs: 25
+  model: yolo11n-seg.pt
+  freeze: 15               # freeze first 15 backbone layers
+split:
+  train: 0.64
+  val:   0.16
+  test:  0.20
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+In `semi_super_seg.py`:
 
-## Suggestions for a good README
+```python
+conf_threshold  = 0.5   # minimum confidence to accept a pseudo-label
+IOU_THRESHOLD   = 0.7   # suppress pseudo-labels that overlap GT at this IoU
+epochs          = 2     # fine-tuning epochs per iteration
+```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## Setup
 
-## Name
-Choose a self-explaining name for your project.
+**Requirements**
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```
+ultralytics
+label-studio-sdk
+minio
+opencv-python
+pillow
+numpy
+shapely
+loguru
+python-dotenv
+tqdm
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+Install with:
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```bash
+pip install -r requirements.txt
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+**Credentials**
+
+- Copy your Label Studio API token into a file named `token` in the project root.
+- Create a `.env` file with MinIO credentials:
+
+```
+MINIO_ACCESS_KEY=...
+MINIO_SECRET_KEY=...
+MINIO_BUCKET=...
+MINIO_PREFIX=...
+```
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```bash
+# 1. Download annotations
+python get_LabelStudio_annot_data.py
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+# 2. Download matching images
+python get_LabelStudio_img_data.py
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+# 3. Split into train / val / test
+python split_data.py
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+# 4. Run semi-supervised iterations (edit `iteration` variable each time)
+python semi_super_seg.py   # iteration 1 — trains on sparse GT, generates pseudo-labels
+python semi_super_seg.py   # iteration 2 — trains on GT + pseudo, generates new pseudo-labels
+# ... repeat as needed
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+# 5. Visualise merged labels
+python visualize_seg.py
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+After each iteration, update the `data.yaml` paths (or the script configuration) to point to `./tmp/merged_labels/<train|val>` so the next round trains on the expanded label set.
 
-## License
-For open source projects, say how it is licensed.
+## Dataset layout
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```
+Dataset/
+  train/
+    images/   *.jpg
+    labels/   *.txt   (YOLO polygon format)
+  valid/
+    images/
+    labels/
+  test/
+    images/
+    labels/
+  data.yaml
+tmp/
+  pseudo_labels/   (model predictions, per split)
+  merged_labels/   (GT + filtered pseudo, used for next iteration)
+```
+
+## Results
+
+### Pseudo-label expansion across iterations
+
+The figures below show how the model's detections grow with each iteration. Turkeys shown with **yellow fill** are newly pseudo-labeled instances detected in that round; **green outlines** mark confirmed (ground-truth or accepted pseudo) masks.
+
+**Picture 2** — two example images from early iterations:
+
+![Pseudo-label growth across iterations 1–5](Results/display/Picture2.png)
+
+- **Image 1, Iteration 1:** Only a handful of turkeys carry ground-truth annotations (green outlines). The model has very limited coverage.
+- **Image 1, Iteration 2–3:** The model begins to detect additional turkeys (yellow fill) that were previously unannotated. These become pseudo-labels for the next round.
+- **Image 2, Iterations 1→3→5:** A denser scene; the number of pseudo-labeled instances (yellow) increases steadily across iterations, progressively covering more of the flock.
+
+### Convergence toward ground truth
+
+**Picture 5** — a third example image compared against ground truth at later iterations:
+
+![Convergence to ground truth at iterations 8 and 14](Results/display/Picture5.png)
+
+- **Ground Truth:** Hand-annotated polygon masks (green outlines) covering all visible turkeys.
+- **Iteration 8:** The model's segmentation already captures most individuals. Minor misses remain at the image periphery and in occluded regions.
+- **Iteration 14:** The predicted masks closely match the ground truth. Coverage of the flock is near-complete, demonstrating that iterative pseudo-labeling allows the model to approach manual annotation quality without requiring manual effort for every image.
+
+## Project structure
+
+```
+.
+├── get_LabelStudio_annot_data.py   # download annotations from Label Studio
+├── get_LabelStudio_img_data.py     # download images from MinIO
+├── split_data.py                   # train/val/test split
+├── semi_super_seg.py               # semi-supervised training loop
+├── visualize_seg.py                # visualise polygon masks
+├── check_iou.py                    # IoU filtering debug tool
+├── params.yaml                     # pipeline configuration
+├── Dataset/                        # labelled dataset
+└── Results/                        # output visualisations
+```
+
+## Authors
+
+Developed as part of the KINLI project at Fraunhofer ISE / Hochschule Offenburg.

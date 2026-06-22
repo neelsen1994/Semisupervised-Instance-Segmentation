@@ -4,6 +4,7 @@ token
 *.txt
 *.jpg
 *.png
+!Results/display/*.png
 Dataset
 tmp
 training_runs
